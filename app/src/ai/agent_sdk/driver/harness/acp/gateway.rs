@@ -25,7 +25,14 @@ pub(super) fn launch_config(
     gateway.base_url()?;
     Ok(GatewayLaunchConfig {
         model: gateway.model.clone(),
-        env: HashMap::new(),
+        env: if harness == Harness::Codex {
+            HashMap::from([(
+                "CODEX_CONFIG".into(),
+                json!({"model": gateway.model}).to_string().into(),
+            )])
+        } else {
+            HashMap::new()
+        },
     })
 }
 

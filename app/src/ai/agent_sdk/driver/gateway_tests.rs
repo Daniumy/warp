@@ -48,11 +48,16 @@ fn acp_gateway_launch_keeps_credentials_out_of_resolved_environment() {
                 .resolved_env_vars
                 .contains_key(&OsString::from("ANTHROPIC_BASE_URL"))
         );
-        assert!(
-            !config
-                .resolved_env_vars
-                .contains_key(&OsString::from("CODEX_CONFIG"))
-        );
+        let codex_config = config
+            .resolved_env_vars
+            .get(&OsString::from("CODEX_CONFIG"));
+        if harness == Harness::Codex {
+            let value: serde_json::Value =
+                serde_json::from_str(codex_config.unwrap().to_str().unwrap()).unwrap();
+            assert_eq!(value, serde_json::json!({"model": "deployment"}));
+        } else {
+            assert!(codex_config.is_none());
+        }
         assert_eq!(
             config.third_party_harness_model_config.unwrap().model_id,
             "deployment"
