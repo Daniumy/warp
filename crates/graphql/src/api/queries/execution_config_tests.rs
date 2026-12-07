@@ -11,6 +11,7 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
             supports_deferred_repositories,
             supports_session_agent_messages: supports_deferred_repositories,
             secrets_input: TaskSecretsInput {
+                include_gateway: Some(true),
                 task_id: "task".into(),
                 workload_token: "token".to_owned(),
             },
@@ -32,6 +33,7 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
         assert_eq!(query.matches("executionConfig(").count(), 1);
         assert!(query.contains("supportsDeferredRepositories: $supportsDeferredRepositories"));
         assert_eq!(query.matches("taskSecrets(").count(), 1);
+        assert!(query.contains("gateway {"));
         assert_eq!(query.matches("task(").count(), 1);
         for field in [
             "mcpServersJson",
@@ -76,6 +78,7 @@ fn bootstrap_fetches_all_task_data_in_one_operation() {
             supports_deferred_repositories
         );
         assert_eq!(variables["secretsInput"]["taskId"], "task");
+        assert_eq!(variables["secretsInput"]["includeGateway"], true);
         assert_eq!(variables["secretsInput"]["workloadToken"], "token");
         assert_eq!(variables["taskInput"]["taskId"], "task");
         assert!(!query.contains("executionConfig(input:"));

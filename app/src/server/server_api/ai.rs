@@ -143,7 +143,7 @@ use warp_graphql::queries::task_restricted_git_credentials::{
     RestrictedTaskGitCredentialsVariables, TaskGitCredentialProvider,
 };
 #[cfg(not(target_family = "wasm"))]
-use warp_graphql::queries::task_secrets::{ManagedSecretValue, TaskSecretsInput};
+use warp_graphql::queries::task_secrets::TaskSecretsInput;
 use warp_multi_agent_api::{ConversationData, LifecycleEventType};
 use warp_server_client::PresignedDownloadResponse;
 
@@ -200,7 +200,7 @@ const AI_ASSISTANT_REQUEST_TIMEOUT_SECONDS: u64 = 30;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) struct ExecutionBootstrapData {
     pub config: ExecutionConfiguration,
-    pub secrets: anyhow::Result<HashMap<String, ManagedSecretValue>>,
+    pub secrets: anyhow::Result<warp_managed_secrets::client::TaskStartupSecrets>,
     pub attachments: anyhow::Result<Vec<TaskAttachment>>,
 }
 
@@ -2123,6 +2123,7 @@ impl ServerApi {
             supports_deferred_repositories,
             supports_session_agent_messages: FeatureFlag::SessionAgentMessages.is_enabled(),
             secrets_input: TaskSecretsInput {
+                include_gateway: Some(true),
                 task_id: task_id.to_string().into(),
                 workload_token,
             },
@@ -2150,7 +2151,9 @@ impl ServerApi {
             .then(|| task_id.to_owned());
         Ok(ExecutionBootstrapData {
             config,
-            secrets: super::managed_secrets::task_secrets_from_result(response.task_secrets),
+            secrets: super::managed_secrets::task_startup_secrets_from_result(
+                response.task_secrets,
+            ),
             attachments,
         })
     }
