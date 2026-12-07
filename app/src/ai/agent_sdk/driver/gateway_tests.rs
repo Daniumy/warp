@@ -18,34 +18,54 @@ fn gateway(protocol: GatewayProtocol) -> ResolvedGateway {
     }
 }
 
+#[test]
+fn acp_gateway_launch_keeps_credentials_out_of_resolved_environment() {
+    use crate::ai::agent_sdk::driver::{AgentDriverOptions, split_run_options};
+
+    for (harness, protocol) in [
+        (Harness::Claude, GatewayProtocol::AnthropicMessages),
+        (Harness::Codex, GatewayProtocol::OpenAiResponses),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let (_, config) = split_run_options(AgentDriverOptions {
+            working_dir: root.path().to_path_buf(),
+            selected_harness: harness,
+            harness_transport: HarnessTransport::Acp,
+            gateway: Some(gateway(protocol)),
+            ..Default::default()
+        })
+        .unwrap();
+
+        assert!(
+            !config
+                .resolved_env_vars
+                .values()
+                .any(|value| { value.to_string_lossy().contains("private-test-key") }),
+            "{harness} leaked the gateway key into the shell environment"
+        );
+        assert!(
+            !config
+                .resolved_env_vars
+                .contains_key(&OsString::from("ANTHROPIC_BASE_URL"))
+        );
+        assert!(
+            !config
+                .resolved_env_vars
+                .contains_key(&OsString::from("CODEX_CONFIG"))
+        );
+        assert_eq!(
+            config.third_party_harness_model_config.unwrap().model_id,
+            "deployment"
+        );
+        assert_eq!(config.gateway.unwrap().api_key(), "private-test-key");
+    }
+}
+
 fn config(harness: Harness, gateway: &ResolvedGateway) -> Result<GatewayLaunchConfig> {
     let HarnessKind::ThirdParty(harness) = harness_kind(harness, HarnessTransport::Acp)? else {
         bail!("unsupported")
     };
     Ok(harness.gateway_config(gateway)?)
-}
-
-#[test]
-fn codex_config_references_key_without_serializing_it() {
-    let settings = config(Harness::Codex, &gateway(GatewayProtocol::OpenAiResponses)).unwrap();
-    let value = settings.env[&OsString::from("CODEX_CONFIG")]
-        .to_str()
-        .unwrap();
-    assert!(!value.contains("private-test-key"));
-    let value: serde_json::Value = serde_json::from_str(value).unwrap();
-    assert_eq!(
-        value["model_providers"]["warp-gateway"]["env_key"],
-        "WARP_CODEX_GATEWAY_API_KEY"
-    );
-    assert_eq!(
-        value["model_providers"]["warp-gateway"]["base_url"],
-        "https://gateway.example/v1"
-    );
-    assert_eq!(settings.model, "deployment");
-    assert_eq!(
-        settings.env[&OsString::from("WARP_CODEX_GATEWAY_API_KEY")],
-        "private-test-key"
-    );
 }
 
 #[test]
@@ -64,7 +84,12 @@ fn incompatible_gateway_fails_instead_of_using_default_provider() {
 fn claude_messages_route_uses_api_root_and_pins_selected_model() {
     let mut gateway = gateway(GatewayProtocol::AnthropicMessages);
     gateway.base_url = "https://gateway.example/proxy/v1/messages/".into();
-    let settings = config(Harness::Claude, &gateway).unwrap();
+    let HarnessKind::ThirdParty(claude) =
+        harness_kind(Harness::Claude, HarnessTransport::Pty).unwrap()
+    else {
+        panic!("expected Claude")
+    };
+    let settings = claude.gateway_config(&gateway).unwrap();
     assert_eq!(
         settings.env[&OsString::from("ANTHROPIC_BASE_URL")],
         "https://gateway.example/proxy"

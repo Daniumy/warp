@@ -144,6 +144,7 @@ fn resume_request_names_the_session_cwd_and_servers() {
         session_id: "prior-session".to_owned(),
         cwd: "/workspace".to_owned(),
         mcp_servers: Vec::new(),
+        meta: None,
     })
     .unwrap();
 
@@ -165,6 +166,7 @@ fn load_request_names_the_session_cwd_and_servers() {
             url: "https://example.com/mcp".to_owned(),
             headers: Vec::new(),
         }],
+        meta: None,
     })
     .unwrap();
 

@@ -20,6 +20,7 @@ mod attachments;
 mod bridge;
 mod cli_transcript;
 mod connection;
+mod gateway;
 mod inbox;
 mod launch;
 mod manifest;
@@ -365,8 +366,7 @@ impl ThirdPartyHarness for AcpHarness {
         gateway: &ResolvedGateway,
     ) -> Result<GatewayLaunchConfig, AgentDriverError> {
         match self.harness {
-            Harness::Claude => super::claude_code::gateway_config(gateway),
-            Harness::Codex => super::codex::gateway_config(gateway),
+            Harness::Claude | Harness::Codex => gateway::launch_config(self.harness, gateway),
             Harness::Pi => super::pi::gateway_config(gateway),
             _ => Err(anyhow::anyhow!(
                 "Harness does not support gateway configuration"
@@ -470,6 +470,9 @@ impl ThirdPartyHarness for AcpHarness {
             initial_attachments: self.initial_attachments.clone(),
             harness_working_dir: harness_working_dir.to_path_buf(),
             model_config: third_party_harness_model_config.cloned(),
+            gateway: gateway
+                .filter(|_| matches!(self.harness, Harness::Claude | Harness::Codex))
+                .cloned(),
             task_id,
             inbox_server,
             client: server_api,
@@ -583,6 +586,7 @@ pub(crate) struct AcpHarnessRunner {
     initial_attachments: Vec<DownloadedAttachment>,
     harness_working_dir: PathBuf,
     model_config: Option<HarnessModelConfig>,
+    gateway: Option<ResolvedGateway>,
     task_id: Option<AmbientAgentTaskId>,
     inbox_server: Option<Arc<ServerApi>>,
     client: Arc<dyn HarnessSupportClient>,
@@ -977,6 +981,9 @@ impl HarnessRunner for AcpHarnessRunner {
                                         write_text_file: true,
                                     },
                                     terminal: false,
+                                    auth: self.gateway.as_ref().map(|_| {
+                                        serde_json::json!({"_meta": {"gateway": true}})
+                                    }),
                                 },
                                 client_info: ClientInfo {
                                     name: "warp".to_owned(),
@@ -1025,12 +1032,18 @@ impl HarnessRunner for AcpHarnessRunner {
                 .record_result_with_outcome(
                     SetupStep::AcpSessionOpen,
                     async {
+                        if let Some(gateway) = &self.gateway {
+                            gateway::authenticate(&connection, &initialize, self.harness, gateway).await?;
+                        }
                         let plan = plan_session(rehydration, capabilities).await?;
                         open_session(
                             &connection,
                             plan,
                             self.harness_working_dir.display().to_string(),
                             self.mcp_servers.clone(),
+                            self.gateway
+                                .as_ref()
+                                .and_then(|gateway| gateway::session_meta(self.harness, gateway)),
                             &clock,
                         )
                         .await

@@ -34,6 +34,8 @@ pub(super) struct InitializeParams {
 pub(super) struct ClientCapabilities {
     pub fs: FsCapabilities,
     pub terminal: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -126,6 +128,8 @@ pub(super) struct AgentInfo {
 pub(super) struct NewSessionParams {
     pub cwd: String,
     pub mcp_servers: Vec<McpServer>,
+    #[serde(rename = "_meta", skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Value>,
 }
 
 /// Reopens a session the agent persisted, in place of `session/new`.
@@ -135,6 +139,8 @@ pub(super) struct ResumeSessionParams {
     pub session_id: String,
     pub cwd: String,
     pub mcp_servers: Vec<McpServer>,
+    #[serde(rename = "_meta", skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Value>,
 }
 
 /// Reopens a session the agent persisted, in place of `session/new`, with the agent replaying
@@ -145,6 +151,8 @@ pub(super) struct LoadSessionParams {
     pub session_id: String,
     pub cwd: String,
     pub mcp_servers: Vec<McpServer>,
+    #[serde(rename = "_meta", skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Value>,
 }
 
 #[derive(Serialize, Clone)]

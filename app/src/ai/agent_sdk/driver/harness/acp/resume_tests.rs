@@ -460,6 +460,7 @@ fn a_rehydrated_session_is_resumed_in_place_of_a_new_one() {
             reopen(ReopenMethod::Resume),
             "/workspace".to_owned(),
             Vec::new(),
+            Some(json!({"claudeCode": {"options": {"model": "deployment"}}})),
             &clock,
         );
         let agent = async {
@@ -467,7 +468,10 @@ fn a_rehydrated_session_is_resumed_in_place_of_a_new_one() {
             assert_eq!(request["method"], "session/resume");
             assert_eq!(
                 request["params"],
-                json!({"sessionId": "prior-session", "cwd": "/workspace", "mcpServers": []})
+                json!({
+                    "sessionId": "prior-session", "cwd": "/workspace", "mcpServers": [],
+                    "_meta": {"claudeCode": {"options": {"model": "deployment"}}},
+                })
             );
         };
         let (opened, ()) = join!(open, agent);
@@ -488,6 +492,7 @@ fn a_resumed_session_keeps_the_notifications_around_its_answer() {
             reopen(ReopenMethod::Resume),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -521,6 +526,7 @@ fn a_loaded_session_discards_its_replayed_history_and_keeps_what_follows() {
             reopen(ReopenMethod::Load),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -563,11 +569,16 @@ fn a_refused_load_discards_its_partial_replay_and_falls_back_to_a_new_session() 
             reopen(ReopenMethod::Load),
             "/workspace".to_owned(),
             Vec::new(),
+            Some(json!({"claudeCode": {"options": {"model": "deployment"}}})),
             &clock,
         );
         let agent = async {
             let load = agent.next_message().await;
             assert_eq!(load["method"], "session/load");
+            assert_eq!(
+                load["params"]["_meta"]["claudeCode"]["options"]["model"],
+                "deployment"
+            );
             agent.send(session_update("replayed prompt")).await;
             agent
                 .send(json!({
@@ -580,7 +591,10 @@ fn a_refused_load_discards_its_partial_replay_and_falls_back_to_a_new_session() 
             assert_eq!(new["method"], "session/new");
             assert_eq!(
                 new["params"],
-                json!({"cwd": "/workspace", "mcpServers": []})
+                json!({
+                    "cwd": "/workspace", "mcpServers": [],
+                    "_meta": {"claudeCode": {"options": {"model": "deployment"}}},
+                })
             );
             agent.send(session_update("live")).await;
         };
@@ -613,6 +627,7 @@ fn a_load_the_agent_does_not_answer_fails_the_handshake() {
             reopen(ReopenMethod::Load),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -642,6 +657,7 @@ fn a_load_answer_that_cannot_be_read_fails_the_handshake() {
             reopen(ReopenMethod::Load),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -732,6 +748,7 @@ fn a_refused_resume_falls_back_to_a_new_session_with_a_fresh_phase() {
             reopen(ReopenMethod::Resume),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -766,6 +783,7 @@ fn a_resume_the_agent_does_not_answer_fails_the_handshake() {
             reopen(ReopenMethod::Resume),
             "/workspace".to_owned(),
             Vec::new(),
+            None,
             &clock,
         );
         let agent = async {
@@ -801,6 +819,7 @@ fn without_a_session_to_resume_a_new_one_is_opened() {
                 plan,
                 "/workspace".to_owned(),
                 Vec::new(),
+                None,
                 &clock,
             );
             let agent = async {
