@@ -86,32 +86,6 @@ fn incompatible_gateway_fails_instead_of_using_default_provider() {
 }
 
 #[test]
-fn claude_messages_route_uses_api_root_and_pins_selected_model() {
-    let mut gateway = gateway(GatewayProtocol::AnthropicMessages);
-    gateway.base_url = "https://gateway.example/proxy/v1/messages/".into();
-    let HarnessKind::ThirdParty(claude) =
-        harness_kind(Harness::Claude, HarnessTransport::Pty).unwrap()
-    else {
-        panic!("expected Claude")
-    };
-    let settings = claude.gateway_config(&gateway).unwrap();
-    assert_eq!(
-        settings.env[&OsString::from("ANTHROPIC_BASE_URL")],
-        "https://gateway.example/proxy"
-    );
-    assert_eq!(
-        settings.env[&OsString::from("ANTHROPIC_API_KEY")],
-        "private-test-key"
-    );
-    assert_eq!(
-        settings.env[&OsString::from("ANTHROPIC_DEFAULT_HAIKU_MODEL")],
-        "deployment"
-    );
-    assert_eq!(settings.env[&OsString::from("CLAUDE_CODE_OAUTH_TOKEN")], "");
-    assert_eq!(settings.model, "deployment");
-}
-
-#[test]
 fn gateway_validation_rejects_wrong_reference_and_unsafe_url() {
     let mut gateway = gateway(GatewayProtocol::OpenAiResponses);
     assert!(gateway.validate(uuid::Uuid::new_v4()).is_err());
@@ -120,32 +94,20 @@ fn gateway_validation_rejects_wrong_reference_and_unsafe_url() {
 }
 
 #[test]
-fn typed_gateway_overrides_worker_endpoint_without_becoming_a_task_secret() {
-    use warp_managed_secrets::ManagedSecretValue;
-
-    use crate::ai::agent_sdk::driver::{AgentDriverOptions, split_run_options};
+fn claude_pty_rejects_gateway_configuration_before_resolving_environment() {
+    use crate::ai::agent_sdk::driver::{AgentDriverError, AgentDriverOptions, split_run_options};
     let root = tempfile::tempdir().unwrap();
-    let gateway = gateway(GatewayProtocol::AnthropicMessages);
-    let gateway_id = gateway.config_id;
-    let options = AgentDriverOptions {
+    let result = split_run_options(AgentDriverOptions {
         working_dir: root.path().to_path_buf(),
         selected_harness: Harness::Claude,
-        gateway: Some(gateway),
-        secrets: HashMap::from([(
-            "ORDINARY_SECRET".into(),
-            ManagedSecretValue::raw_value("ordinary"),
-        )]),
-        environment_variables: HashMap::from([("ANTHROPIC_API_KEY".into(), "worker-key".into())]),
+        harness_transport: HarnessTransport::Pty,
+        gateway: Some(gateway(GatewayProtocol::AnthropicMessages)),
         ..Default::default()
-    };
-    let (_, config) = split_run_options(options).unwrap();
-    assert_eq!(config.gateway.unwrap().config_id, gateway_id);
-    assert_eq!(config.secrets.len(), 1);
-    assert!(config.secrets.contains_key("ORDINARY_SECRET"));
-    assert_eq!(
-        config.resolved_env_vars[&OsString::from("ANTHROPIC_API_KEY")],
-        "private-test-key"
-    );
+    });
+    assert!(matches!(
+        result,
+        Err(AgentDriverError::ConfigBuildFailed(_))
+    ));
 }
 
 #[test]
